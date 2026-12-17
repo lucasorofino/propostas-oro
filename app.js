@@ -387,10 +387,21 @@ function bindCalculatorEvents() {
 }
 
 // ---------------- SIMULADOR NUBANK PJ & FORM ----------------
+function isParcelamentoAtivo() {
+  const cb = document.getElementById("oferecer_parcelamento");
+  const taxaStr = document.getElementById("taxa_nubank_pct").value.trim();
+  return cb.checked && taxaStr !== "";
+}
+
 function atualizarSimuladorNubank() {
   const liq = parseFloat(document.getElementById("valor_liquido").value || 0);
-  const taxa = parseFloat(document.getElementById("taxa_nubank_pct").value || 0);
+  const taxaStr = document.getElementById("taxa_nubank_pct").value.trim();
+  const taxa = parseFloat(taxaStr || 0);
   const box = document.getElementById("simulador-nubank");
+  if (!isParcelamentoAtivo()) {
+    box.innerHTML = `Você recebe líquido: <strong>${fmtBRL(liq)}</strong> &nbsp;|&nbsp; <em>Parcelamento desativado (não aparecerá opção de cartão/12x no PDF).</em>`;
+    return;
+  }
   if (liq <= 0 || taxa >= 100) {
     box.textContent = "Informe um valor válido.";
     return;
@@ -517,6 +528,7 @@ async function gerarPDFNoNavegador() {
     const formato = document.getElementById("formato-pdf").value; // "enxuto" ou "completo"
     const cliente = document.getElementById("cliente").value.trim() || "Cliente";
     const valorLiq = parseFloat(document.getElementById("valor_liquido").value || 0);
+    const parcelamentoAtivo = isParcelamentoAtivo();
     const taxa = parseFloat(document.getElementById("taxa_nubank_pct").value || 12.38);
     const bruto = valorLiq / (1 - taxa / 100);
     const parcela = bruto / 12;
@@ -571,12 +583,15 @@ async function gerarPDFNoNavegador() {
     if (formato === "enxuto") {
       drawTitle(pages[6], "INVESTIMENTO", 146.8, 185.0, 55.0, fontReg);
       let yInv = drawRichParagraph(pages[6], `**Valor total: ${fmtBRL(valorLiq)}**`, 148.5, 292.0, 1160, 43.4, 52.0, fontReg, fontBold);
+      const linhasEnxuto = parcelamentoAtivo
+        ? [
+            "**À vista (Pix):** 50% para reserva de data e 50% após entrega final.",
+            `**Cartão de crédito:** Parcelamento em até **12x de ${fmtBRL(parcela)}** (com acréscimo de taxas).`,
+          ]
+        : ["50% para reserva de data e 50% após entrega final."];
       yInv = drawBullets(
         pages[6],
-        [
-          "**À vista (Pix):** 50% para reserva de data e 50% após entrega final.",
-          `**Cartão de crédito:** Parcelamento em até **12x de ${fmtBRL(parcela)}** (com acréscimo de taxas).`,
-        ],
+        linhasEnxuto,
         148.5,
         yInv + 12.0,
         1180,
@@ -593,9 +608,12 @@ async function gerarPDFNoNavegador() {
       // Modo completo (10 slides): Investimento no slide 7, Condições no slide 8
       drawTitle(pages[6], "INVESTIMENTO", 146.8, 179.5, 55.0, fontReg);
       let y7 = drawRichParagraph(pages[6], "**Valor total:**", 148.5, 282.0, 1160, 42.4, 50.5, fontReg, fontBold);
+      const linhas7 = parcelamentoAtivo
+        ? [`**${fmtBRL(valorLiq)}** à vista`, `Ou em até **12x de ${fmtBRL(parcela)}** (com acréscimo de taxas)`]
+        : [`**${fmtBRL(valorLiq)}**`];
       drawBullets(
         pages[6],
-        [`**${fmtBRL(valorLiq)}** à vista`, `Ou em até **12x de ${fmtBRL(parcela)}** (com acréscimo de taxas)`],
+        linhas7,
         148.5,
         y7 + 4.0,
         1180,
@@ -607,12 +625,15 @@ async function gerarPDFNoNavegador() {
       );
 
       drawTitle(pages[7], "CONDIÇÕES DE PAGAMENTO", 146.6, 260.0, 52.7, fontReg);
+      const linhas8 = parcelamentoAtivo
+        ? [
+            "À vista (Pix): 50% para reserva de data e 50% após entrega final.",
+            `Cartão de crédito: Parcelamento em até **12x de ${fmtBRL(parcela)}** via link de pagamento (com acréscimo de taxas).`,
+          ]
+        : ["50% para reserva de data e 50% após entrega final."];
       let y8 = drawBullets(
         pages[7],
-        [
-          "À vista (Pix): 50% para reserva de data e 50% após entrega final.",
-          `Cartão de crédito: Parcelamento em até **12x de ${fmtBRL(parcela)}** via link de pagamento (com acréscimo de taxas).`,
-        ],
+        linhas8,
         148.5,
         364.0,
         1160,
@@ -676,6 +697,16 @@ window.addEventListener("DOMContentLoaded", () => {
   ["valor_liquido", "taxa_nubank_pct"].forEach((id) =>
     document.getElementById(id).addEventListener("input", atualizarSimuladorNubank)
   );
+  document.getElementById("oferecer_parcelamento").addEventListener("change", (e) => {
+    const taxaInput = document.getElementById("taxa_nubank_pct");
+    if (!e.target.checked) {
+      taxaInput.dataset.prev = taxaInput.value;
+      taxaInput.value = "";
+    } else if (taxaInput.value === "") {
+      taxaInput.value = taxaInput.dataset.prev || "12.38";
+    }
+    atualizarSimuladorNubank();
+  });
 
   document.getElementById("cliente").addEventListener("input", (e) => {
     document.getElementById("frase_final").value = `Será um prazer colaborar com a ${e.target.value} neste projeto.`;
